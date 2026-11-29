@@ -185,7 +185,7 @@ function datos() {
   const c = cfg(), L = ventas(), M = misioneros(c), cnt = {};
   L.forEach(x => { if (x.id.indexOf("C-") !== 0) cnt[x.kid] = (cnt[x.kid] || 0) + x.q; });
   return { ok: true, v: 1, config: pub(c), premios: premios(), tot: totales(c, L, M),
-    chicos: M.map(x => ({ n: x.n, c: x.c, k: cnt[x.n] || 0 })) };
+    chicos: M.map(x => ({ n: x.n, c: x.est ? (cnt[x.n] || 0) : x.c, k: cnt[x.n] || 0, b: x.est ? 1 : 0 })) };
 }
 
 /* ---------- acciones de misioneros ---------- */
@@ -198,6 +198,7 @@ function accion(b) {
   if (b.action === "mis") return mis(yo, c);
   if (b.action === "cargar") { const r = conLock(() => {
     if (!c.abierta) return { ok: false, error: "La venta de la rifa ya cerró. Si te faltó anotar algo, hablá con un coordinador." };
+    if (yo.est) return { ok: false, error: "Ya no figurás en la lista de la misión, así que no podés anotar ventas nuevas. Si es un error, hablá con un coordinador." };
     const name = clean(nombreLindo(b.name), 70), tel = telOk(b.tel), q = Number(b.q);
     if (!/\S{2,}\s+\S{2,}/.test(sinComilla(name))) return { ok: false, error: "Escribí nombre y apellido de quien compró." };
     if (!tel) return { ok: false, error: "Revisá el celular: escribilo con código de área, por ejemplo 11 2345-6789 (si es del exterior, empezá con + y el código del país)." };
@@ -225,7 +226,8 @@ function accion(b) {
 function mis(yo, c) {
   const L = ventas(), items = L.filter(x => x.kid === yo.n).map(x => ({ id: x.id, n: x.n, tel: x.tel, q: x.q, del: x.del, al: x.al, cierre: x.id.indexOf("C-") === 0 }));
   const vend = items.filter(x => !x.cierre).reduce((s, x) => s + x.q, 0);
-  return { ok: true, kid: yo.n, cupo: yo.c, items, vend, pagado: yo.pag, debe: Math.max(yo.c, vend) * c.price, price: c.price, pagoTxt: c.pagoTxt,
+  const baja = !!yo.est, cupo = baja ? vend : yo.c;
+  return { ok: true, kid: yo.n, cupo, baja, items, vend, pagado: yo.pag, debe: Math.max(cupo, vend) * c.price, price: c.price, pagoTxt: c.pagoTxt,
     abierta: c.abierta, tot: totales(c, L, misioneros(c)) };
 }
 
@@ -337,7 +339,7 @@ function agregarCoordinadores() {
   if (nuevos.length) sh.getRange(Math.max(n, 1) + 1, 1, nuevos.length, 2).setValues(nuevos.map(k => [k, 0]));
 }
 const F_VEND = '={"Vendidos";ARRAYFORMULA(IF(A2:A="","",SUMIF(Ventas!F2:F&"|"&LEFT(Ventas!H2:H,1),A2:A&"|V",Ventas!C2:C)))}';
-const F_DEBE = '={"Tiene que entregar ($)";ARRAYFORMULA(IF(A2:A="","",IF(C2:C>IF(B2:B="",Config!B3,B2:B),C2:C,IF(B2:B="",Config!B3,B2:B))*Config!B2))}';
+const F_DEBE = '={"Tiene que entregar ($)";ARRAYFORMULA(IF(A2:A="","",IF(G2:G<>"",C2:C,IF(C2:C>IF(B2:B="",Config!B3,B2:B),C2:C,IF(B2:B="",Config!B3,B2:B)))*Config!B2))}';
 const F_FALTA = '={"Falta pagar ($)";ARRAYFORMULA(IF(A2:A="","",D2:D-IF(E2:E="",0,E2:E)))}';
 function claveNueva() { const s = "abcdefghjkmnpqrstuvwxyz23456789"; let k = "rifa-"; for (let i = 0; i < 6; i++) k += s[Math.floor(Math.random() * s.length)]; return k; }
 function preparar(forzar) {
@@ -397,7 +399,7 @@ function preparar(forzar) {
       ["      Columnas amarillas = las completan los coordinadores:"],
       ["      · Pagó ($): lo que entregó el misionero HASTA AHORA (el total, no lo de hoy). Ejemplo: pagó 100.000 y después 100.000 → escribir 200000."],
       ["      · Cupo: vacío = el de Config. Cambiarlo solo si alguien vende un cupo distinto. Cupo 0 = vende a voluntad (los coordinadores): entrega lo que vende."],
-      ["      'Tiene que entregar' = el cupo × precio, o lo que vendió si vendió más. Lo demás se calcula solo."],
+      ["      'Tiene que entregar' = el cupo × precio, o lo que vendió si vendió más. Si se bajó (Estado 'Ya no está en Asistencia'): solo lo que vendió. Lo demás se calcula solo."],
       ["      ¿Alguien que no está en Asistencia? Escribir su nombre en una fila vacía al final."],
       ["Resumen → totales de números y plata."],
       ["Si borrás ventas de prueba y querés que la numeración vuelva a empezar desde el último número que quedó: Extensiones > Apps Script > elegir la función \"reiniciarNumeracion\" > Ejecutar."],
@@ -428,7 +430,7 @@ function preparar(forzar) {
       ["Total de números en el sorteo", "=SUM(Ventas!C2:C)"],
       ["", ""],
       ["Plata", ""],
-      ["Tienen que entregar los misioneros", '=SUMIF(Misioneros!G2:G,"",Misioneros!D2:D)'],
+      ["Tienen que entregar los misioneros", "=SUM(Misioneros!D2:D)"],
       ["Ya entregaron", "=SUM(Misioneros!E2:E)"],
       ["Falta que entreguen", "=B9-B10"],
       ["Meta de la rifa", "=Config!B4"],
