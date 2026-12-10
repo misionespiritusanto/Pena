@@ -157,7 +157,7 @@ let PBACK="home()";
 function premios(){const L=PREM;W(`<h1 class="s">PREMIOS</h1><div class="sub">RIFA NAVIDEÑA</div>${CFG.sorteo?`<div class="when">¡Sorteamos el ${esc(CFG.sorteo)}!</div>`:""}
  ${L.length?`<div class="prems">${L.map((p,i)=>`<div class="band ${i%2?"der":"izq"}">${p.img?`<img class="bi" src="${esc(p.img)}" alt="Foto: ${esc(p.t)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" onclick="verFoto(${i})" title="Tocá para verla grande">`:""}<span>${esc(p.t)}${p.d?`<small>${esc(p.d)}</small>`:""}</span></div>`).join("")}</div>`:`<p>Pronto vas a ver los premios acá.</p>`}
  <p class="mut" style="text-align:center;font-size:.9rem;margin-top:12px">¡Y se van sumando más!</p>
- ${L.length?`<button class="btn pri" id="dlp" onclick="descargarPremios(this)">📲 Descargar los premios para compartir</button><p class="mut" style="text-align:center;font-size:.85rem;margin:-4px 0 6px">Es una imagen con todos los premios, para mandar a quien quiera comprar.</p>`:""}${back(PBACK)}`)}
+ ${L.length?`<a class="btn pri" id="dlp" href="premios-rifa.pdf?v=${PDFV}" download="Premios Rifa Navideña - Misión Espíritu Santo.pdf" style="text-align:center;text-decoration:none;box-sizing:border-box">📄 Descargar los premios (PDF)</a><p class="mut" style="text-align:center;font-size:.85rem;margin:-4px 0 6px">Es un PDF con todos los premios, para mandar a quien quiera comprar.</p>`:""}${back(PBACK)}`)}
 /* Foto grande: las miniaturas de Drive se piden en más resolución (lh3 permite usarlas en el canvas) */
 function fotoGrande(u,w){const id=(String(u).match(/drive\.google\.com\/thumbnail\?id=([\w-]+)/)||[])[1];return id?`https://lh3.googleusercontent.com/d/${id}=w${w}`:u}
 function verFoto(i){const p=PREM[i];if(!p||!p.img)return;cerrarFoto();const d=document.createElement("div");d.id="lb";d.setAttribute("role","dialog");d.innerHTML=`<button class="lbx" aria-label="Cerrar">✕</button><img src="${esc(fotoGrande(p.img,1600))}" alt="" referrerpolicy="no-referrer" onerror="this.src='${esc(p.img)}'"><div class="lbt">${esc(p.t)}${p.d?`<small>${esc(p.d)}</small>`:""}</div>`;d.onclick=cerrarFoto;document.body.appendChild(d);document.body.style.overflow="hidden"}
@@ -167,6 +167,7 @@ addEventListener("keydown",e=>{if(e.key==="Escape")cerrarFoto()});
 async function cargarImg(u){try{const r=await fetch(fotoGrande(u,600),{mode:"cors"});if(!r.ok)throw 0;const b=await r.blob();return await createImageBitmap(b)}catch(e){return null}}
 function lineas(x,t,max){const w=String(t).split(" "),L=[];let l="";w.forEach(p=>{const q=l?l+" "+p:p;if(x.measureText(q).width>max&&l){L.push(l);l=p}else l=q});if(l)L.push(l);return L}
 function rrect(x,X,Y,W,H,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath()}
+var PDFV="20261210";
 async function descargarPremios(b){const txt=b.textContent;b.disabled=true;b.textContent="Armando la imagen…";try{
  const F="'Bricolage Grotesque',system-ui,sans-serif";try{await Promise.all([document.fonts.load("800 80px 'Bricolage Grotesque'"),document.fonts.load("500 30px 'Bricolage Grotesque'"),document.fonts.load("700 40px 'Bricolage Grotesque'")])}catch(e){}
  const C={bg:"#e9dcc0",card:"#fbf5e6",ink:"#3b2614",brown:"#5a3b1d",mut:"#7a6450",tint:"#f1e4c6",red:"#9d171b",gold:"#d9a441"};
