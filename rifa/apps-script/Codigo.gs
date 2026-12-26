@@ -253,21 +253,10 @@ function admin(b, c) {
   });
   if (op === "cierre") return conLock(() => {
     if (!c.abierta) return { ok: false, error: "La venta ya estaba cerrada." };
-    const L = ventas(), M = misioneros(c), cnt = {}, d = new Date();
-    L.forEach(x => { if (x.id.indexOf("C-") !== 0) cnt[x.kid] = (cnt[x.kid] || 0) + x.q; });
-    let next = proximo(L), filas = 0, nums = 0;
-    M.forEach(m => {
-      if (m.est) return; /* bajas: no se les asignan números */
-      const falta = m.c - (cnt[m.n] || 0);
-      if (falta <= 0) return;
-      const id = nuevoId(L, "C"); L.push({ id });
-      agregarVenta([m.n + " (sin vender)", "", falta, next, next + falta - 1, m.n, d, id]);
-      next += falta; filas++; nums += falta;
-    });
-    if (next > 1) usar(next - 1);
+    /* Al sorteo entran solo los números vendidos: los no vendidos no se asignan a nadie. */
     const sh = SS().getSheetByName("Config"), v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
     v.forEach((r, i) => { if (String(r[0]).trim() === "Venta abierta") sh.getRange(i + 2, 2).setValue("No"); });
-    return { ok: true, filas, nums };
+    return { ok: true };
   });
   if (op === "sorteo") return estadoSorteo(c, modoSorteo(b));
   if (op === "sortear") return conLock(() => sortear(b, c));
@@ -308,19 +297,21 @@ function ganadores(modo) {
     pos: Number(r[0]) || 0, p: String(r[1]), num: Number(r[2]) || 0, n: sinComilla(r[3]), tel: sinComilla(r[4]), kid: String(r[5]), f: fmt(r[6], "HH:mm")
   })).filter(x => x.num);
 }
+/* Solo participan los números vendidos (no las filas "(sin vender)", ID "C-") */
+function vendidos() { return ventas().filter(x => x.id.indexOf("C-") !== 0); }
 function estadoSorteo(c, modo) {
-  const P = premios(), G = ganadores(modo), tot = ventas().reduce((s, x) => s + x.q, 0), sig = P.length - G.length;
+  const P = premios(), G = ganadores(modo), tot = vendidos().reduce((s, x) => s + x.q, 0), sig = P.length - G.length;
   return { ok: true, modo, premios: P, gan: G, tot, quedan: Math.max(0, tot - G.length), sig: sig > 0 ? sig : 0, abierta: c.abierta };
 }
 function sortear(b, c) {
   const m = modoSorteo(b);
-  if (m === "oficial" && c.abierta) return { ok: false, error: "Para el sorteo oficial primero cerrá la venta: así entran también los números no vendidos que quedan a nombre de cada misionero." };
+  if (m === "oficial" && c.abierta) return { ok: false, error: "Para el sorteo oficial primero cerrá la venta: así nadie anota ni borra números durante el sorteo." };
   const P = premios(), G = ganadores(m), sig = P.length - G.length;
   if (sig <= 0) return { ok: false, error: "Ya se sortearon todos los premios.", estado: estadoSorteo(c, m) };
   if (b.pos && Number(b.pos) !== sig) return { ok: false, error: "Ese premio ya se sorteó. Actualizamos la pantalla.", estado: estadoSorteo(c, m) };
   const usados = {}; G.forEach(g => usados[g.num] = 1);
   const pool = [];
-  ventas().forEach(x => { for (let i = 0; i < x.q; i++) { const nn = x.del + i; if (nn > 0 && !usados[nn]) pool.push([nn, x]); } });
+  vendidos().forEach(x => { for (let i = 0; i < x.q; i++) { const nn = x.del + i; if (nn > 0 && !usados[nn]) pool.push([nn, x]); } });
   if (!pool.length) return { ok: false, error: "No quedan números para sortear." };
   const pick = pool[Math.floor(Math.random() * pool.length)], num = pick[0], x = pick[1], p = P[sig - 1];
   hojaGan(m, true).appendRow([sig, clean(p.t, 120), num, clean(x.n, 80), x.tel ? "'" + x.tel : "", clean(x.kid, 80), new Date()]);
@@ -429,7 +420,7 @@ function preparar(forzar) {
       ["Primera entrega: fecha", "domingo 13 de diciembre", "Para esa fecha cada misionero entrega una parte de la plata."],
       ["Primera entrega: % del total", 50, "Qué parte entrega en la primera fecha (50 = la mitad)."],
       ["Segunda entrega: fecha", "domingo 20 de diciembre", "Para esa fecha tiene que estar todo pagado."],
-      ["Venta abierta", "Sí", "\"No\" = los misioneros ya no pueden anotar ni borrar ventas. Se pone sola en \"No\" con el botón Cerrar la venta del admin."],
+      ["Venta abierta", "Sí", "\"No\" = los misioneros ya no pueden anotar ni borrar ventas. "],
       ["Cómo pagan los misioneros", PAGO_TXT, "Texto que ve cada misionero debajo de lo que tiene que entregar."],
       ["WhatsApp de contacto", "5491170544319", "Número para dudas (solo dígitos, con 549)."],
       ["Mail de contacto", "ignaciozavalia1@gmail.com", "Mail para consultas sobre datos (privacidad)."],
@@ -462,7 +453,7 @@ function preparar(forzar) {
       ["Premios → la lista que ven los chicos en la página (botón Ver los premios). El orden de las filas es el orden en que aparecen: para cambiarlo, arrastrá las filas. Imagen: subí la foto a la carpeta \"Fotos premios rifa\" (Infraestructura), tocá Compartir > Copiar vínculo y pegalo en la columna Imagen. También sirve el link de una foto de internet."],
       ["Config → precio, cupo, fechas, meta y claves (celdas amarillas)."],
       [""],
-      ["Al terminar la venta: Admin > Sorteo > Cerrar la venta. Los números que cada misionero no vendió quedan a su nombre (los pagó) y participan del sorteo."],
+      ["Al terminar la venta: poner \"No\" en \"Venta abierta\" (Config). Participan del sorteo solo los números vendidos (los de la pestaña Ventas)."],
       ["Los números borrados no se vuelven a usar (por eso puede haber saltos en la numeración)."],
       [""],
       ["Página para misioneros: https://misionespiritusanto.github.io/Pena/rifa/"],
