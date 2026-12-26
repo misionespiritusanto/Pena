@@ -29,7 +29,7 @@ function hcae(x,P,t){P.forEach(p=>{const y=p.y+p.v*t;if(y<-40||y>1960)return;x.s
 /* ---- video de un premio ---- */
 async function hganador(g,prem,total,prueba){await hprep();const im=prem.img?await cargarImg(prem.img):null,fo=hfondo(prueba),C=HV.C,num=n4(g.num),nom=hnom(g.n),mar=hmarca(prem.d),K=hconf(g.num*31+g.pos),T0=2.2,LOCK=[3.7,4.5,5.3,6.2],TW=6.55,DUR=11.5;
  const fijo=document.createElement("canvas");fijo.width=HV.W;fijo.height=HV.H;{const x=fijo.getContext("2d");x.drawImage(fo,0,0);x.textAlign="center";
-  x.fillStyle=C.red;rrect(x,340,430,400,68,34);x.fill();x.fillStyle="#fff";hfont(x,800,40);x.fillText("PREMIO "+g.pos,540,478);
+  x.fillStyle=C.red;const pt="PREMIO "+(g.k||g.pos)+(g.ex||"").toUpperCase();hfont(x,800,40);const pw=Math.max(400,x.measureText(pt).width+90);rrect(x,540-pw/2,430,pw,68,34);x.fill();x.fillStyle="#fff";x.fillText(pt,540,478);
   x.fillStyle=C.ink;const f=hfit(x,g.p,840,800,64,44,2),lh=f.s*1.06;let y=570;f.L.forEach(l=>{x.fillText(l,540,y);y+=lh});
   if(prem.d){x.fillStyle=C.mut;hfont(x,700,34);x.fillText(prem.d,540,y-8);y+=36}
   if(im)hfoto(x,im,540,y-12,780,1096-(y-12))}
@@ -47,12 +47,12 @@ async function hganador(g,prem,total,prueba){await hprep();const im=prem.img?awa
 
 /* ---- video de presentación ---- */
 async function hintro(){await hprep();const C=HV.C,L=PREM.map(premT).slice().reverse();const [gr,...ims]=await Promise.all([fetch("grupo.jpg").then(r=>r.blob()).then(createImageBitmap).catch(()=>null),...L.map(p=>p.img?cargarImg(p.img):null)]);
- const fo=hfondo(false),n=L.length,A=4.2,PASO=.42,B=A+n*PASO,DUR=B+4.2,K=hconf(77),x0=document.createElement("canvas").getContext("2d");
+ const fo=hfondo(false),n=L.length,nu=new Set(L.map(p=>p.t)).size,A=4.2,PASO=.42,B=A+n*PASO,DUR=B+4.2,K=hconf(77),x0=document.createElement("canvas").getContext("2d");
  const pop=(x,t,t0,y,fn)=>{if(t<t0)return;const a=hback((t-t0)/.5);x.save();x.translate(540,y);x.scale(Math.max(.01,a),Math.max(.01,a));fn();x.restore()};
  return {DUR,pinta(x,t){x.drawImage(fo,0,0);x.textAlign="center";
   if(t<A){pop(x,t,-.5,530,()=>{x.fillStyle=C.red;hfont(x,800,112);x.fillText("¡Hoy sorteamos!",0,30)});
    if(gr)pop(x,t,.4,900,()=>{const w=880,h=w*gr.height/gr.width;x.save();rrect(x,-w/2,-h/2,w,h,28);x.clip();x.drawImage(gr,-w/2,-h/2,w,h);x.restore();x.strokeStyle=C.brown;x.lineWidth=6;rrect(x,-w/2,-h/2,w,h,28);x.stroke()});
-   pop(x,t,1.1,1270,()=>{x.fillStyle=C.brown;hfont(x,800,150);x.fillText(n+" premios",0,50)});
+   pop(x,t,1.1,1270,()=>{x.fillStyle=C.brown;hfont(x,800,150);x.fillText(nu+" premios",0,50)});
    pop(x,t,1.7,1430,()=>{x.fillStyle=C.ink;hfont(x,700,50);x.fillText("uno por uno, acá en historias",0,0)})}
   else if(t<B){const i=Math.min(n-1,Math.floor((t-A)/PASO)),f=(t-A)/PASO-i,p=L[i];x.fillStyle=C.red;hfont(x,800,60);x.fillText("Se sortean:",540,510);
    x.save();const s=.94+.06*hease(f*2.5);x.translate(540,860);x.scale(s,s);if(ims[i])hfoto(x,ims[i],0,-300,800,600);x.restore();x.fillStyle=C.ink;const g=hfit(x,p.t,860,800,72,48,3);g.L.forEach((l,k)=>x.fillText(l,540,1260+k*g.s*1.06));
@@ -75,8 +75,8 @@ async function hvideo(S,prog,sigue){const cv=document.createElement("canvas");cv
  await new Promise(k=>{(function f(){const t=(performance.now()-t0)/1e3;if(t>=S.DUR||!sigue())return k();S.pinta(x,t);prog(t/S.DUR);requestAnimationFrame(f)})()});R.stop();await fin;return sigue()?new Blob(P,{type:ty.split(";")[0]}):null}
 
 /* ---- textos ---- */
-function htexto(g,prem){const m=hmarca(prem.d);return `🎁 Premio ${g.pos}: ${g.p}${m?"\n"+m:""}\n\n🎟️ Número ganador: ${n4(g.num)}\n🎉 ¡Felicitaciones, ${hnom(g.n)}!\n\n${g.pos>1?`👉 Ahora va el premio ${g.pos-1}`:"💛 ¡Ese fue el último premio! Gracias a todos por ayudarnos a misionar"}`}
-function htextoIntro(){return `🎄 ¡Hoy sorteamos la Rifa Navideña!\n\n🎁 ${PREM.length} premios, uno por uno, del último al primero\n🎟️ Tené tus números a mano y seguí las historias\n\n💛 ¡Gracias por ayudarnos a misionar!`}
+function htexto(g,prem){const m=hmarca(prem.d);return `🎁 Premio ${g.k}: ${g.p}${g.ex}${m?"\n"+m:""}\n\n🎟️ Número ganador: ${n4(g.num)}\n🎉 ¡Felicitaciones, ${hnom(g.n)}!\n\n${g.i<g.de?"👉 Ahora sorteamos el otro: van a ser dos ganadores":g.k>1?`👉 Ahora va el premio ${g.k-1}`:"💛 ¡Ese fue el último premio! Gracias a todos por ayudarnos a misionar"}`}
+function htextoIntro(){return `🎄 ¡Hoy sorteamos la Rifa Navideña!\n\n🎁 ${new Set(PREM.map(p=>premT(p).t)).size} premios, uno por uno, del último al primero\n🎟️ Tené tus números a mano y seguí las historias\n\n💛 ¡Gracias por ayudarnos a misionar!`}
 
 /* ---- ventana ---- */
 let HTOK=0,HURL=null;const HCACHE={};
@@ -89,6 +89,6 @@ async function habrir(tit,clave,archivo,texto,armar){hcerrar();const yo=++HTOK,d
  const comp=navigator.canShare&&navigator.canShare({files:[file]});
  d.querySelector("#hvb").innerHTML=`<video src="${HURL}" controls playsinline muted autoplay loop style="display:block;margin:0 auto;height:min(52vh,480px);aspect-ratio:9/16;border-radius:14px;background:#000"></video>${r.sf?`<p class="err" style="text-align:center">No se pudo cargar la foto del premio: el video salió sin foto. Cerrá y probá de nuevo.</p>`:""}${mp4?"":`<p class="err" style="text-align:center">Este navegador lo guardó en formato WebM, que Instagram puede rechazar. Mejor hacelo desde Chrome o Safari actualizado.</p>`}${comp?`<button class="btn pri" id="hvs">📲 Compartir o guardar el video</button>`:""}<a class="btn ${comp?"o":"pri"}" href="${HURL}" download="${esc(file.name)}" style="text-align:center;text-decoration:none;box-sizing:border-box">⬇ Descargar el video</a>`;
  if(comp)d.querySelector("#hvs").onclick=()=>navigator.share({files:[file]}).catch(e=>{if(e&&e.name!=="AbortError")toast("No se pudo compartir. Usá Descargar.")})}
-function histGanador(pos,modo){const g=SE&&SE.modo===modo&&SE.gan.find(z=>z.pos===pos);if(!g)return toast("No encontramos ese ganador.");const P=SE.premios.map(premT),prem=P.find(p=>p.t===g.p)||P[pos-1]||{t:g.p,d:"",img:""},pr=modo!=="oficial";
- habrir(`Historia · Premio ${pos}`,`${modo}-${pos}-${g.num}`,`${pr?"PRUEBA ":""}Rifa Navidena premio ${String(pos).padStart(2,"0")}`,htexto(g,prem),()=>hganador(g,prem,P.length,pr))}
+function histGanador(num,modo){const g0=SE&&SE.modo===modo&&SE.gan.find(z=>z.num===num),g=g0&&Object.assign({},g0,pinfo(g0.p,g0.num,g0.pos)),pos=g&&g.k;if(!g)return toast("No encontramos ese ganador.");const P=SE.premios.map(premT),prem=P.find(p=>p.t===g.p)||P[pos-1]||{t:g.p,d:"",img:""},pr=modo!=="oficial";
+ habrir(`Historia · Premio ${pos}${g.ex}`,`${modo}-${pos}-${g.num}`,`${pr?"PRUEBA ":""}Rifa Navidena premio ${String(pos).padStart(2,"0")}${g.de>1?"-"+g.i:""}`,htexto(g,prem),()=>hganador(g,prem,P.length,pr))}
 function histIntro(){habrir("Historia de presentación","intro","Rifa Navidena presentacion",htextoIntro(),hintro)}
