@@ -269,7 +269,63 @@ function admin(b, c) {
     v.forEach((r, i) => { if (String(r[0]).trim() === "Venta abierta") sh.getRange(i + 2, 2).setValue("No"); });
     return { ok: true, filas, nums };
   });
+  if (op === "sorteo") return estadoSorteo(c, modoSorteo(b));
+  if (op === "sortear") return conLock(() => sortear(b, c));
+  if (op === "sorteo_borrar") return conLock(() => {
+    const sh = hojaGan("prueba", false);
+    if (sh) { const n = ultimaFila(sh); if (n >= 2) sh.getRange(2, 1, n - 1, GAN_COLS.length).clearContent(); }
+    return estadoSorteo(c, "prueba");
+  });
   return { ok: false, error: "Operación desconocida." };
+}
+
+/* ---------- sorteo premio por premio (del último premio al primero) ----------
+   Cada número sorteado se guarda en la pestaña "Ganadores" (oficial) o "Sorteo de prueba" (prueba).
+   Un número que ya ganó no vuelve a salir (la persona sí puede ganar con otro número).
+   El próximo premio sale de cuántos ganadores hay anotados: si se borra la última fila de la pestaña, ese premio se puede volver a sortear. */
+const HOJA_GAN = { oficial: "Ganadores", prueba: "Sorteo de prueba" };
+const GAN_COLS = ["Premio N°", "Premio", "Número", "Ganador", "Celular", "Lo vendió", "Sorteado el"];
+function modoSorteo(b) { return b.modo === "oficial" ? "oficial" : "prueba"; }
+function hojaGan(modo, crear) {
+  const ss = SS(), nom = HOJA_GAN[modo];
+  let sh = ss.getSheetByName(nom);
+  if (!sh && crear) {
+    sh = ss.insertSheet(nom);
+    sh.getRange(1, 1, 1, GAN_COLS.length).setValues([GAN_COLS]).setFontWeight("bold").setBackground(modo === "prueba" ? "#8a7a66" : "#553a1e").setFontColor("#ffffff");
+    sh.setFrozenRows(1);
+    [80, 320, 80, 240, 170, 220, 140].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+    sh.getRange("C2:C500").setNumberFormat("0000"); sh.getRange("E2:E500").setNumberFormat("@"); sh.getRange("G2:G500").setNumberFormat("dd/MM HH:mm:ss");
+    if (modo === "prueba") sh.getRange("A1").setNote("PRUEBA: estos ganadores no valen. Se borra desde la página: Admin > Sorteo > Borrar la prueba.");
+  }
+  return sh;
+}
+function ganadores(modo) {
+  const sh = hojaGan(modo, false);
+  if (!sh) return [];
+  const n = ultimaFila(sh);
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, GAN_COLS.length).getValues().map(r => ({
+    pos: Number(r[0]) || 0, p: String(r[1]), num: Number(r[2]) || 0, n: sinComilla(r[3]), tel: sinComilla(r[4]), kid: String(r[5]), f: fmt(r[6], "HH:mm")
+  })).filter(x => x.num);
+}
+function estadoSorteo(c, modo) {
+  const P = premios(), G = ganadores(modo), tot = ventas().reduce((s, x) => s + x.q, 0), sig = P.length - G.length;
+  return { ok: true, modo, premios: P, gan: G, tot, quedan: Math.max(0, tot - G.length), sig: sig > 0 ? sig : 0, abierta: c.abierta };
+}
+function sortear(b, c) {
+  const m = modoSorteo(b);
+  if (m === "oficial" && c.abierta) return { ok: false, error: "Para el sorteo oficial primero cerrá la venta: así entran también los números no vendidos que quedan a nombre de cada misionero." };
+  const P = premios(), G = ganadores(m), sig = P.length - G.length;
+  if (sig <= 0) return { ok: false, error: "Ya se sortearon todos los premios.", estado: estadoSorteo(c, m) };
+  if (b.pos && Number(b.pos) !== sig) return { ok: false, error: "Ese premio ya se sorteó. Actualizamos la pantalla.", estado: estadoSorteo(c, m) };
+  const usados = {}; G.forEach(g => usados[g.num] = 1);
+  const pool = [];
+  ventas().forEach(x => { for (let i = 0; i < x.q; i++) { const nn = x.del + i; if (nn > 0 && !usados[nn]) pool.push([nn, x]); } });
+  if (!pool.length) return { ok: false, error: "No quedan números para sortear." };
+  const pick = pool[Math.floor(Math.random() * pool.length)], num = pick[0], x = pick[1], p = P[sig - 1];
+  hojaGan(m, true).appendRow([sig, clean(p.t, 120), num, clean(x.n, 80), x.tel ? "'" + x.tel : "", clean(x.kid, 80), new Date()]);
+  SpreadsheetApp.flush();
+  return { ok: true, r: { pos: sig, p: p.t, d: p.d, img: p.img, num, n: x.n, tel: x.tel, kid: x.kid, entre: pool.length }, estado: estadoSorteo(c, m) };
 }
 
 /* ---------- nombres de misioneros desde la planilla maestra ---------- */

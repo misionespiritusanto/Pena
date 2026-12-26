@@ -65,7 +65,7 @@ foot{display:block;margin-top:20px;color:var(--mut);font-size:.85rem}foot a{colo
 .warn{border-color:var(--acc)!important;color:var(--acc)!important}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:12px;z-index:9;max-width:90vw}
 #v{width:100%;border-radius:14px;background:#000;margin:8px 0;max-height:52vh;object-fit:cover}
-.pres{padding:16px;border-radius:14px;background:var(--tint);text-align:center;font-weight:700;display:flex;flex-direction:column;gap:4px}.pres b{font-size:1.5rem}.pres span{font-size:1.3rem}.pres.good{background:#2e8b47;color:#fff}.pres.warn{background:#e0a030;color:#231400}.pres.bad{background:#b3261e;color:#fff}
+.pres{padding:16px;border-radius:14px;background:var(--tint);text-align:center;font-weight:700;display:flex;flex-direction:column;gap:4px}.pres b{font-size:1.5rem}.pres span{font-size:1.3rem}.pres.good{background:#2e8b47;color:#fff}.pres.warn{background:#e0a030;color:#231400}.pres.bad{background:#b3261e;color:#fff}.pres b.big{font-size:4.2rem;letter-spacing:.06em;line-height:1.1;font-variant-numeric:tabular-nums}#roll{margin-top:12px}
 
 .plist{width:100%;border-collapse:collapse;font-size:.92rem;text-align:left;margin-top:12px}.plist th,.plist td{border-bottom:1px solid var(--line);padding:5px 6px}.plist th{font-weight:800}
 .chip.warn{background:transparent}
@@ -317,18 +317,39 @@ function resV(){const M=misData(),A=M.filter(x=>!x.est),V=T.ventas,row=(a,b)=>`<
  <div class="card" style="margin-top:12px">${row("Tienen que entregar los misioneros",money(debe))}${row("Ya entregaron",money(pag))}${row("Falta que entreguen",money(debe-pag))}${CFG.meta?row("Meta de la rifa",money(CFG.meta))+row("Si todos pagan, contra la meta",money(debe-CFG.meta)):""}</div>
  <button class="btn o" onclick="T=null;atab('resumen')">Actualizar</button>`}
 
-/* sorteo */
-const SK="rifa_sorteo";const drawn=()=>{try{return JSON.parse(sessionStorage.getItem(SK)||"[]")}catch(e){return []}};const setDrawn=a=>{try{sessionStorage.setItem(SK,JSON.stringify(a))}catch(e){}};
-function sorV(){const V=T.ventas,tot=V.reduce((s,x)=>s+x.q,0),D=drawn();
- $("#ab").innerHTML=`${CFG.abierta?`<div class="card" style="margin-bottom:12px"><b>La venta está abierta.</b><p style="margin:6px 0">Antes del sorteo, cerrala: los números que cada misionero no vendió quedan a su nombre (los pagó) y entran al sorteo. Después nadie puede anotar ni borrar ventas desde la página.</p><button class="btn" id="cbtn" onclick="cierre(this)">🔒 Cerrar la venta</button></div>`:`<div class="card" style="margin-bottom:12px"><b>✔ La venta está cerrada.</b><p class="mut" style="margin:6px 0 0;font-size:.9rem">Para reabrirla, poner “Sí” en “Venta abierta” (pestaña Config de la planilla).</p></div>`}
- <div id="pres" class="pres"><span><b>${tot.toLocaleString("es-AR")}</b> números en el sorteo</span><small>Cada toque saca un número al azar entre los vendidos</small></div>
- <button class="btn pri" onclick="sacar()" ${tot?"":"disabled"}>🎲 Sacar un número</button><label class="opt"><input type="checkbox" id="vtel"> <span>Mostrar el celular del ganador<small>Dejalo apagado si estás grabando la historia</small></span></label>
- <div class="drawn">${D.length?`<b>Números que salieron</b>`+D.map((d,i)=>`<div class="row"><span>${i+1}° número<small class="mut" style="display:block">${esc(d.n)} · vendió ${esc(d.kid)}${d.tel?" · "+esc(d.tel):""}</small></span><b class="nums">${n4(d.num)}</b></div>`).join("")+`<button class="back" onclick="if(confirm('¿Borrar la lista de números que salieron (por ejemplo, después de una prueba)?')){setDrawn([]);sorV()}">Borrar esta lista</button>`:""}</div>
- <button class="btn o" onclick="imprimir()">🖨 Lista para el sorteo (por número)</button>`}
-function sacar(){const V=T.ventas,D=drawn(),usados=new Set(D.map(d=>d.num)),tot=V.reduce((s,x)=>s+x.q,0);if(usados.size>=tot)return toast("Ya salieron todos los números.");
- let num,x;for(let k=0;k<1000;k++){const a=new Uint32Array(1);crypto.getRandomValues(a);let i=a[0]%tot;for(const v of V){if(i<v.q){x=v;num=v.del+i;break}i-=v.q}if(!usados.has(num))break}
- D.push({num,n:x.n,kid:x.kid,tel:x.tel});setDrawn(D);sorV();const p=$("#pres");p.className="pres good";p.innerHTML=`<small>${D.length}° número</small><b class="big">${n4(num)}</b><span>${esc(x.n)}</span><small>Lo vendió ${esc(x.kid)}</small><small id="wtel" style="display:none">${esc(x.tel)}</small>`;
- const cb=$("#vtel");cb.onchange=()=>{const w=$("#wtel");if(w)w.style.display=cb.checked?"block":"none"};if(navigator.vibrate)navigator.vibrate(80)}
+/* sorteo: premio por premio, del último al primero. El servidor elige el número y lo guarda en la planilla. */
+let SM="prueba",SE=null,LAST=null,ROLL=null;try{SM=sessionStorage.getItem("rifa_modo")==="oficial"?"oficial":"prueba"}catch(e){}
+const HG={prueba:"Sorteo de prueba",oficial:"Ganadores"};
+async function sorV(){const V=T.ventas,tot=V.reduce((s,x)=>s+x.q,0);
+ $("#ab").innerHTML=`${CFG.abierta?`<div class="card" style="margin-bottom:12px"><b>La venta está abierta.</b><p style="margin:6px 0">Antes del sorteo oficial, cerrala: los números que cada misionero no vendió quedan a su nombre (los pagó) y entran al sorteo. Después nadie puede anotar ni borrar ventas desde la página. La prueba se puede hacer igual, con los ${tot.toLocaleString("es-AR")} números vendidos hasta ahora.</p><button class="btn" id="cbtn" onclick="cierre(this)">🔒 Cerrar la venta</button></div>`:`<div class="card" style="margin-bottom:12px"><b>✔ La venta está cerrada.</b><p class="mut" style="margin:6px 0 0;font-size:.9rem">Para reabrirla, poner “Sí” en “Venta abierta” (pestaña Config de la planilla).</p></div>`}
+ <div class="chips"><button class="chip ${SM==="prueba"?"on":""}" id="mpru" onclick="smodo('prueba',this)">🧪 Prueba</button><button class="chip ${SM==="oficial"?"on":""}" id="moff" onclick="smodo('oficial',this)">🎄 Sorteo oficial</button></div>
+ <div id="sz"><p class="mut">Cargando…</p></div>
+ <button class="btn o" onclick="imprimir()">🖨 Lista para el sorteo (por número)</button>`;
+ const r=await adm("sorteo",{modo:SM}).catch(()=>({ok:false,error:"Sin conexión"}));if(TAB!=="sorteo"||!$("#sz"))return;
+ if(!r.ok)return $("#sz").innerHTML=`<p class="err">${esc(r.error)}${/desconocida/i.test(r.error||"")?" (falta actualizar el código de Apps Script)":""}</p><button class="btn" onclick="sorV()">Reintentar</button>`;
+ SE=r;sorR()}
+function smodo(m,b){if(m===SM)return;if(m==="oficial"&&b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Pasar al oficial? Tocá de nuevo";b.classList.add("warn");return}
+ SM=m;LAST=null;try{sessionStorage.setItem("rifa_modo",m)}catch(e){}sorV()}
+const pImg=(u,h)=>u?`<img src="${esc(u)}" alt="" style="display:block;max-width:100%;max-height:${h}px;margin:8px auto;border:3px solid var(--brown);border-radius:6px" onerror="this.remove()">`:"";
+function sorR(){const E=SE,P=E.premios.map(premT),n=P.length,G=E.gan.slice().sort((a,b)=>b.pos-a.pos),of=E.modo==="oficial";
+ const banner=of?`<div class="card" style="margin:12px 0;border-color:#b3261e"><b>🎄 Sorteo oficial.</b> Cada ganador se guarda en la pestaña <b>“Ganadores”</b> de la planilla y vale.</div>`:`<div class="card" style="margin:12px 0"><b>🧪 Modo prueba.</b> Los ganadores se guardan en la pestaña <b>“Sorteo de prueba”</b> y no valen. Al terminar, borrala con el botón de abajo.</div>`;
+ const L=LAST&&LAST.modo===E.modo?LAST:null;
+ const rev=L?`<div class="pres good" id="pres"><small>Premio ${L.pos} de ${n}</small><span><b>${esc(L.p)}</b></span><b class="big">${n4(L.num)}</b><span>${esc(L.n)}</span><small>Lo vendió ${esc(L.kid)}</small><small id="wtel" style="display:none">${esc(L.tel)}</small><small>✔ Guardado en “${HG[E.modo]}”</small></div><label class="opt"><input type="checkbox" id="vtel" onchange="$('#wtel').style.display=this.checked?'block':'none'"> <span>Mostrar el celular del ganador<small>Dejalo apagado si estás grabando la historia</small></span></label>`:"";
+ const nx=E.sig?P[E.sig-1]:null;
+ const sig=nx?`<div class="card" style="margin-top:12px;text-align:center" id="nxt"><small class="mut">${L?"Sigue":"Ahora sorteamos"} · Premio ${E.sig} de ${n}</small><h2 style="margin:4px 0">${esc(nx.t)}</h2>${nx.d&&!/^@|^www\.|\.com/.test(nx.d)?`<div class="mut">${esc(nx.d)}</div>`:""}${pImg(nx.img,220)}<div class="mut" style="font-size:.9rem">${E.quedan.toLocaleString("es-AR")} números participan</div></div>${of&&E.abierta?`<button class="btn pri" disabled style="opacity:.5">🎲 Sortear el premio ${E.sig}</button><p class="err" style="text-align:center;margin-top:0">Para el sorteo oficial primero cerrá la venta (botón de arriba).</p>`:`<button class="btn pri" id="sbtn" onclick="sortear(this)">🎲 Sortear el premio ${E.sig}</button>`}`:`<div class="card" style="margin-top:12px;text-align:center"><h2 style="margin:4px 0">🎉 ¡Ya se sortearon los ${n} premios!</h2><p class="mut" style="margin:0">Están todos en la pestaña “${HG[E.modo]}” de la planilla.</p></div>`;
+ const lista=G.length?`<div class="drawn"><b>${of?"Ganadores":"Ganadores de la prueba"} (${G.length})</b>${G.map(g=>`<div class="row"><span>${g.pos}. ${esc(g.p)}<small class="mut" style="display:block">${esc(g.n)} · vendió ${esc(g.kid)}${g.f?" · "+esc(g.f):""}</small></span><b class="nums">${n4(g.num)}</b></div>`).join("")}</div>`:"";
+ const borrar=!of&&G.length?`<button class="btn o" onclick="sborrar(this)">🗑 Borrar la prueba</button>`:"";
+ $("#sz").innerHTML=banner+rev+sig+lista+borrar}
+async function sortear(b){if(ROLL)return;const E=SE,pos=E.sig;if(!pos)return;b.disabled=true;b.textContent="Sorteando…";
+ const n=$("#nxt");if(n){n.insertAdjacentHTML("afterend",`<div class="pres" id="roll"><small>Premio ${pos}</small><b class="big" id="rn">0000</b></div>`)}
+ const mx=Math.max(1,E.tot),t0=Date.now();ROLL=setInterval(()=>{const e=$("#rn");if(e)e.textContent=n4(1+Math.floor(Math.random()*mx))},70);
+ let r;try{r=await adm("sortear",{modo:E.modo,pos})}catch(e){r={ok:false,error:"Sin conexión. Probá de nuevo: si el número se llegó a guardar, aparece en la lista."}}
+ const w=2600-(Date.now()-t0);if(w>0)await new Promise(k=>setTimeout(k,w));clearInterval(ROLL);ROLL=null;
+ if(r.estado)SE=r.estado;if(!r.ok){toast(r.error);if(!r.estado){const e=await adm("sorteo",{modo:E.modo}).catch(()=>null);if(e&&e.ok)SE=e}return sorR()}
+ LAST=Object.assign({modo:E.modo},r.r);sorR();if(navigator.vibrate)navigator.vibrate(120);const p=$("#pres");if(p)p.scrollIntoView({behavior:"smooth",block:"center"})}
+async function sborrar(b){if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Seguro? Tocá de nuevo para borrar la prueba";b.classList.add("warn");return}
+ b.disabled=true;b.textContent="Borrando…";const r=await adm("sorteo_borrar").catch(()=>({ok:false,error:"Sin conexión"}));if(!r.ok){b.disabled=false;b.textContent="🗑 Borrar la prueba";return toast(r.error)}
+ SE=r;LAST=null;toast("Prueba borrada. Podés empezar de nuevo.");sorR()}
 async function cierre(b){if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Seguro? Tocá de nuevo para cerrar";b.classList.add("warn");return}
  b.disabled=true;b.textContent="Cerrando…";const r=await adm("cierre").catch(()=>({ok:false,error:"Sin conexión"}));if(!r.ok){b.disabled=false;b.textContent="🔒 Cerrar la venta";return toast(r.error)}
  await cargarT();toast(`Venta cerrada. ${r.nums} números no vendidos quedaron a nombre de ${r.filas} misioneros.`);sorV()}
